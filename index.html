@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Local AI Chat · Qwen3 in your browser</title>
-<meta name="description" content="Qwen3-0.6B running 100% in your browser with wllama. No server, no API keys." />
+<title>Local AI Chat · small models in your browser</title>
+<meta name="description" content="Small chat and vision models running 100% in your browser with wllama. No server, no API keys." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
 <style>
@@ -31,11 +31,11 @@
   .msg.user { align-self: flex-end; background: var(--blue); color: #fff; box-shadow: 4px 4px 0 var(--ink); }
   .msg.user::before { content: "YOU"; display: block; font-size: 11px; font-weight: 700; opacity: .8; }
   .msg.bot { align-self: flex-start; background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
-  .msg.bot::before { content: "QWEN3 / LOCAL"; display: block; font-size: 11px; font-weight: 700; color: var(--hot); }
+  .msg.bot::before { content: attr(data-who); display: block; font-size: 11px; font-weight: 700; color: var(--hot); }
   .msg.sys { align-self: center; border-style: dashed; font-size: 12px; font-weight: 700; text-transform: uppercase; }
   .msg.err { align-self: stretch; max-width: none; background: var(--hot); font-weight: 700; }
   .meta { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-top: -8px; }
-  .boot { margin: auto; text-align: center; max-width: 520px; padding: 24px; }
+  .boot { margin: auto; text-align: center; max-width: 780px; width: 100%; padding: 24px; }
   .boot .big { font: 400 clamp(28px, 6vw, 48px)/1 "Archivo Black", Impact, sans-serif; text-transform: uppercase; margin: 0 0 8px; }
   .boot p { font-weight: 700; }
   button {
@@ -55,6 +55,26 @@
   footer { font-weight: 700; font-size: 12px; text-transform: uppercase; border-top: var(--b); padding-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
   footer a { color: var(--ink); background: var(--acid); text-decoration: none; border-bottom: 3px solid var(--ink); }
   footer a:hover { background: var(--hot); }
+  .picker { display: grid; gap: 18px; text-align: left; width: 100%; }
+  .picker h2 { margin: 0 0 8px; font: 400 22px "Archivo Black", Impact, sans-serif; text-transform: uppercase; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .card { text-align: left; font: inherit; text-transform: none; background: #fff; padding: 12px; box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; gap: 4px; }
+  .card b { font: 400 17px "Archivo Black", Impact, sans-serif; text-transform: uppercase; }
+  .card small { font-size: 12px; font-weight: 700; }
+  .card .size { align-self: flex-start; background: var(--ink); color: var(--paper); padding: 0 6px; font-size: 12px; font-weight: 700; }
+  .card .pick { align-self: flex-start; background: var(--acid); border: 2px solid var(--ink); padding: 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+  .card:hover { background: var(--acid); }
+  .bar button { font: 700 11px "JetBrains Mono", monospace; padding: 2px 8px; box-shadow: none; border: 2px solid var(--paper); background: transparent; color: var(--paper); }
+  .bar button:hover { background: var(--paper); color: var(--ink); }
+  .bar button[hidden] { display: none; }
+  #attach { background: var(--paper); padding: 12px 14px; }
+  #attach[hidden], #thumb[hidden] { display: none; }
+  #thumb { height: 48px; border: var(--b); align-self: center; cursor: pointer; }
+  .speak { font: 700 11px "JetBrains Mono", monospace; padding: 2px 8px; box-shadow: 2px 2px 0 var(--ink); border-width: 2px; background: var(--acid); margin-left: 8px; }
+  .auto { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .auto[hidden] { display: none; }
+  #voice { font: 700 11px "JetBrains Mono", monospace; background: var(--paper); color: var(--ink); border: 2px solid var(--paper); padding: 1px 4px; }
+  .msg img { display: block; max-width: 220px; max-height: 220px; border: 2px solid #fff; margin-top: 6px; }
   @media (max-width: 560px) { form { flex-direction: column; } .msg { max-width: 100%; } }
 </style>
 </head>
@@ -62,22 +82,25 @@
 <div class="wrap">
   <header>
     <h1>Local&nbsp;AI<br/>Chat_</h1>
-    <p>Qwen3-0.6B running entirely in your browser. No server. No API keys. Nothing you type leaves this tab.</p>
-    <div class="tags"><span class="tag">Qwen3 0.6B</span><span class="tag">Q4_K_M · 400 MB</span><span class="tag">wllama</span><span class="tag">WebAssembly</span><span class="tag">WebGPU</span></div>
+    <p>Small open models running entirely in your browser. No server. No API keys. Nothing you type or show leaves this tab.</p>
+    <div class="tags"><span class="tag">Chat</span><span class="tag">Vision</span><span class="tag">Voice</span><span class="tag">wllama</span><span class="tag">WebAssembly</span><span class="tag">WebGPU</span></div>
   </header>
 
   <section class="term" aria-label="Chat">
-    <div class="bar"><span class="dot" id="led"></span><span>qwen3-0.6b // on-device</span><span class="status" id="status">idle</span></div>
+    <div class="bar"><span class="dot" id="led"></span><span id="modelName">pick a model // on-device</span><button id="switch" hidden>Switch model</button><span class="auto" id="autoWrap" hidden><select id="voice" aria-label="Voice"></select><label class="auto"><input type="checkbox" id="auto" /> Auto-speak</label></span><span class="status" id="status">idle</span></div>
     <div id="log" aria-live="polite">
       <div class="boot" id="boot">
-        <p class="big">Boot the model</p>
-        <p>~400 MB, downloaded once. Your browser caches it after that.</p>
-        <button id="load">Load model</button>
+        <p class="big">Boot a model</p>
+        <p>Downloaded once, then cached by your browser.</p>
+        <div class="picker" id="picker"></div>
         <div class="progress" id="progress"><div></div></div>
         <p id="progressText"></p>
       </div>
     </div>
     <form id="form" hidden>
+      <button id="attach" type="button" title="Attach an image" aria-label="Attach an image" hidden>🖼</button>
+      <input id="file" type="file" accept="image/*" hidden />
+      <img id="thumb" alt="Attached image (click to remove)" hidden />
       <textarea id="input" rows="1" aria-label="Message" placeholder="Ask anything. Enter sends, Shift+Enter = newline"></textarea>
       <button id="send" type="submit">Send</button>
     </form>
@@ -90,18 +113,49 @@
 import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
 const WASM = { default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm' };
-// The GGUF is byte-split (`split -b 90m`) to stay under GitHub's 100 MB file limit; parts are re-joined into one Blob.
-const PARTS = [0, 1, 2, 3, 4].map(i => `model/qwen3-0.6b-q4_k_m.gguf.part${String(i).padStart(2, '0')}`);
-const TOTAL = 396705472;
-const CACHE = 'qwen3-0.6b-q4_k_m-v1';
+const HF = (repo, file) => `https://huggingface.co/${repo}/resolve/main/${file}`;
+
+// Qwen3-0.6B is hosted in this repo; the rest stream from Hugging Face (Pages has a ~1 GB site limit).
+const MODELS = {
+  chat: [
+    { id: 'lfm2-350m', name: 'LFM2 350M', size: '229 MB', note: 'Tiniest and fastest. Good for quick replies.',
+      src: { url: HF('LiquidAI/LFM2-350M-GGUF', 'LFM2-350M-Q4_K_M.gguf') } },
+    { id: 'qwen3-0.6b', name: 'Qwen3 0.6B', size: '397 MB', note: 'Best balance. Hosted in this repo.', pick: true,
+      parts: [0, 1, 2, 3, 4].map(i => `model/qwen3-0.6b-q4_k_m.gguf.part${String(i).padStart(2, '0')}`), total: 396705472 },
+    { id: 'qwen3-1.7b', name: 'Qwen3 1.7B', size: '1.1 GB', note: 'Smartest here. Needs a decent laptop.',
+      src: { url: HF('unsloth/Qwen3-1.7B-GGUF', 'Qwen3-1.7B-Q4_K_M.gguf') } },
+  ],
+  vision: [
+    { id: 'smolvlm2-256m', name: 'SmolVLM2 256M', size: '235 MB', note: 'Smallest vision model. Short captions.', vision: true,
+      src: { url: HF('ggml-org/SmolVLM2-256M-Video-Instruct-GGUF', 'SmolVLM2-256M-Video-Instruct-Q4_K_M.gguf'),
+             mmprojUrl: HF('ggml-org/SmolVLM2-256M-Video-Instruct-GGUF', 'mmproj-SmolVLM2-256M-Video-Instruct-Q8_0.gguf') } },
+    { id: 'lfm2-vl-450m', name: 'LFM2-VL 450M', size: '483 MB', note: 'Smallest that is actually good at images.', vision: true, pick: true,
+      src: { url: HF('LiquidAI/LFM2-VL-450M-GGUF', 'LFM2-VL-450M-Q8_0.gguf'),
+             mmprojUrl: HF('LiquidAI/LFM2-VL-450M-GGUF', 'mmproj-LFM2-VL-450M-Q8_0.gguf') } },
+    { id: 'smolvlm-500m', name: 'SmolVLM 500M', size: '546 MB', note: 'More detail than 256M, reads some text.', vision: true,
+      src: { url: HF('ggml-org/SmolVLM-500M-Instruct-GGUF', 'SmolVLM-500M-Instruct-Q8_0.gguf'),
+             mmprojUrl: HF('ggml-org/SmolVLM-500M-Instruct-GGUF', 'mmproj-SmolVLM-500M-Instruct-Q8_0.gguf') } },
+  ],
+  voice: [
+    { id: 'small-voices', name: 'Small voices', size: '0–92 MB', note: 'Any chat model can speak: pick a voice in the title bar. Kokoro speaks English. Piper speaks Dutch and Brazilian Portuguese. Device voice uses whatever languages your OS has.', info: true },
+    { id: 'lfm3-omni-2b', name: 'LFM3-Omni 2B', size: '1.6 GB', note: 'Chats and talks back with a neural voice, in English. Big: desktop only.', voice: true,
+      src: { url: HF('ggml-org/LFM3-Omni-2B-GGUF', 'LFM3-Omni-2B-Q4_K_M.gguf'),
+             mmprojUrl: HF('ggml-org/LFM3-Omni-2B-GGUF', 'mmproj-LFM3-Omni-2B-Q8_0.gguf') } },
+  ],
+};
+const CACHE = 'local-ai-chat-v1';
 
 const $ = id => document.getElementById(id);
 const log = $('log'), input = $('input'), sendBtn = $('send');
 const history = [{ role: 'system', content: 'You are a concise, friendly assistant running locally in the user\'s browser on Marcelo\'s GitHub profile. Keep answers short. Reply in plain text only: no markdown, no asterisks.' }];
-let wllama, busy = false;
+let wllama, model, image = null, busy = false;
 
 const status = (t, on) => { $('status').textContent = t; $('led').classList.toggle('on', !!on); };
 const add = (cls, text) => { const d = document.createElement('div'); d.className = `msg ${cls}`; d.textContent = text; log.append(d); log.scrollTop = log.scrollHeight; return d; };
+const progress = (got, total) => {
+  $('progress').firstElementChild.style.width = Math.min(100, got / total * 100) + '%';
+  $('progressText').textContent = `${(got / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} MB`;
+};
 
 async function fetchPart(url, onBytes) {
   let cache = null;
@@ -115,30 +169,128 @@ async function fetchPart(url, onBytes) {
   return blob;
 }
 
-$('load').onclick = async () => {
-  $('load').disabled = true; $('progress').style.display = 'block'; status('downloading…');
-  let got = 0;
-  const tick = n => { got += n; const p = Math.min(100, got / TOTAL * 100); $('progress').firstElementChild.style.width = p + '%'; $('progressText').textContent = `${(got / 1e6).toFixed(0)} / ${(TOTAL / 1e6).toFixed(0)} MB`; };
-  try {
-    const blobs = await Promise.all(PARTS.map(u => fetchPart(u, tick)));
-    status('loading into memory…'); $('progressText').textContent = 'Starting the engine…';
-    wllama = new Wllama(WASM);
-    await wllama.loadModel([new Blob(blobs)], { n_ctx: 4096 });
-    $('boot').remove(); $('form').hidden = false; input.focus();
-    status('ready · local', true);
-    add('sys', 'Model loaded. Everything below runs on your device.');
-  } catch (e) {
-    console.error(e); status('error'); add('err', `Failed to load: ${e.message || e}`); $('load').disabled = false;
+// Model picker
+for (const [cap, list] of Object.entries(MODELS)) {
+  const sec = document.createElement('div');
+  sec.innerHTML = `<h2>${{ chat: 'Chat', vision: 'Vision · describe images', voice: 'Voice · text to speech' }[cap]}</h2><div class="cards"></div>`;
+  for (const m of list) {
+    const b = document.createElement('button');
+    b.className = m.info ? 'card info' : 'card'; b.type = 'button';
+    b.innerHTML = `<b></b><span class="size">${m.size}</span><small></small>${m.pick ? '<span class="pick">Recommended</span>' : ''}`;
+    b.querySelector('b').textContent = m.name; b.querySelector('small').textContent = m.note;
+    if (m.info) b.disabled = true; else b.onclick = () => load(m);
+    sec.lastElementChild.append(b);
   }
+  $('picker').append(sec);
+}
+
+async function load(m) {
+  model = m;
+  $('picker').querySelectorAll('button').forEach(b => b.disabled = true);
+  $('progress').style.display = 'block'; status('downloading…');
+  $('modelName').textContent = `${m.name.toLowerCase()} // on-device`;
+  try {
+    wllama = new Wllama(WASM);
+    const params = { n_ctx: 4096 };
+    if (m.parts) {
+      let got = 0;
+      const blobs = await Promise.all(m.parts.map(u => fetchPart(u, n => progress(got += n, m.total))));
+      status('loading into memory…');
+      await wllama.loadModel([new Blob(blobs)], params);
+    } else {
+      await wllama.loadModelFromUrl(m.src, { ...params, progressCallback: ({ loaded, total }) => progress(loaded, total) });
+    }
+    $('boot').remove(); $('form').hidden = false; $('switch').hidden = false; $('autoWrap').hidden = false;
+    for (const [k, v] of Object.entries(VOICES)) if (k !== 'omni' || m.voice) $('voice').add(new Option(v.label, k, false, k === (m.voice ? 'omni' : 'device'))); $('attach').hidden = !m.vision;
+    input.placeholder = m.vision ? 'Attach an image 🖼 and ask about it. Enter sends.' : 'Ask anything. Enter sends, Shift+Enter = newline';
+    input.focus();
+    status('ready · local', true);
+    add('sys', `${m.name} loaded. Everything below runs on your device.`);
+  } catch (e) {
+    console.error(e); status('error'); add('err', `Failed to load: ${e.message || e}`);
+    $('picker').querySelectorAll('button').forEach(b => b.disabled = b.classList.contains('info'));
+  }
+}
+
+// Text to speech. Engines load on first use only:
+// device = Web Speech API (OS voices), Kokoro/Piper = small ONNX voice models, omni = the loaded LFM3-Omni model.
+const VOICES = {
+  device:     { label: 'Device voice · your OS languages · 0 MB' },
+  kokoro:     { label: 'Kokoro · English (US) · 92 MB' },
+  'piper-nl': { label: 'Piper · Dutch · 63 MB', id: 'nl_BE-nathalie-medium' },
+  'piper-pt': { label: 'Piper · Portuguese (BR) · 63 MB', id: 'pt_BR-faber-medium' },
+  omni:       { label: 'LFM3-Omni · English' },
 };
+let kokoro = null, piper = null, playing = null;
+
+async function synth(text, engine, onStatus) {
+  const pct = p => onStatus(`… Voice ${Math.round(p)}%`);
+  if (engine === 'omni') {
+    const { audio } = await wllama.createSpeech({ input: text, voice: 'female' });
+    return new Blob([audio], { type: 'audio/wav' });
+  }
+  if (engine === 'kokoro') {
+    kokoro ??= import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js').then(({ KokoroTTS }) =>
+      KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: 'q8', device: 'wasm',
+        progress_callback: e => e.status === 'progress' && e.file?.endsWith('.onnx') && pct(e.progress),
+      }));
+    kokoro.catch(() => { kokoro = null; });
+    const tts = await kokoro; onStatus('… Voicing');
+    return (await tts.generate(text, { voice: 'af_heart' })).toBlob();
+  }
+  piper ??= import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5?deps=onnxruntime-web@1.18.0');
+  piper.catch(() => { piper = null; });
+  const lib = await piper;
+  return lib.predict({ text, voiceId: VOICES[engine].id }, e => e.total && pct(e.loaded / e.total * 100));
+}
+
+async function speak(text, btn) {
+  if (playing) { const was = playing.btn; playing.stop(); playing = null; was.textContent = '🔊 Speak'; if (was === btn) return; }
+  const engine = $('voice').value;
+  const done = () => { btn.textContent = '🔊 Speak'; if (playing?.btn === btn) playing = null; };
+  if (engine === 'device') {
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices(), lang = navigator.language.slice(0, 2);
+    u.voice = voices.find(v => v.localService && v.lang.startsWith(lang)) || voices.find(v => v.localService) || null;
+    u.onend = u.onerror = done;
+    playing = { btn, stop: () => speechSynthesis.cancel() };
+    btn.textContent = '■ Stop'; speechSynthesis.speak(u);
+    return;
+  }
+  btn.textContent = '… Voicing';
+  try {
+    const blob = await synth(text, engine, t => btn.textContent = t);
+    const a = new Audio(URL.createObjectURL(blob));
+    playing = { btn, stop: () => a.pause() }; a.onended = done;
+    btn.textContent = '■ Stop'; await a.play();
+  } catch (e) { console.error(e); add('err', `Speech failed (${VOICES[engine].label}): ${e.message || e}`); done(); }
+}
+
+$('switch').onclick = () => location.reload(); // models stay cached, so switching is quick after the first load
+
+// Image attach (vision models only)
+$('attach').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const f = $('file').files[0]; if (!f) return;
+  image = f; $('thumb').src = URL.createObjectURL(f); $('thumb').hidden = false; $('file').value = '';
+};
+$('thumb').onclick = () => { image = null; $('thumb').hidden = true; };
 
 $('form').onsubmit = async ev => {
   ev.preventDefault();
-  const text = input.value.trim();
+  const text = input.value.trim() || (image ? 'Describe this image.' : '');
   if (!text || busy) return;
   busy = true; sendBtn.disabled = true; input.value = '';
-  add('user', text); history.push({ role: 'user', content: text });
-  const out = add('bot', ''); status('thinking…', true);
+  const u = add('user', text);
+  let content = text;
+  if (image) {
+    const img = document.createElement('img'); img.src = $('thumb').src; img.alt = 'attached image'; u.append(img);
+    content = [{ type: 'image', data: await image.arrayBuffer() }, { type: 'text', text }];
+    image = null; $('thumb').hidden = true;
+  }
+  history.push({ role: 'user', content });
+  const out = add('bot', ''); out.dataset.who = `${model.name.toUpperCase()} / LOCAL`; status('thinking…', true);
   let reply = '', tokens = 0; const t0 = performance.now();
   try {
     const stream = await wllama.createChatCompletion({
@@ -154,7 +306,10 @@ $('form').onsubmit = async ev => {
     }
     history.push({ role: 'assistant', content: out.textContent });
     const s = (performance.now() - t0) / 1000;
-    const m = document.createElement('div'); m.className = 'meta'; m.textContent = `${tokens} tokens · ${(tokens / s).toFixed(1)} tok/s · on-device`; out.after(m);
+    const m = document.createElement('div'); m.className = 'meta'; m.textContent = `${tokens} tokens · ${(tokens / s).toFixed(1)} tok/s · on-device`;
+    const sp = document.createElement('button'); sp.className = 'speak'; sp.type = 'button'; sp.textContent = '🔊 Speak';
+    const said = out.textContent; sp.onclick = () => speak(said, sp); m.append(sp); out.after(m);
+    if ($('auto').checked) speak(said, sp);
   } catch (e) {
     console.error(e); out.remove(); history.pop(); add('err', `Error: ${e.message || e}`);
   }
