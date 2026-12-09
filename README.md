@@ -15,7 +15,9 @@
 | Voice | Piper: **Dutch** (nl_BE-nathalie) and **Portuguese (BR)** (pt_BR-faber) | 63 MB each | Hugging Face |
 | Voice | LFM3-Omni 2B (Q4_K_M + mmproj Q8_0): chats and speaks **English** | 1.6 GB | Hugging Face |
 
-Every reply has a 🔊 Speak button; pick the voice in the chat's title bar. Auto-speak reads replies aloud as they finish.
+| Speech-to-text | Whisper tiny / base (q8 ONNX, Transformers.js): English, Dutch, Portuguese | 41 / 77 MB | Hugging Face |
+
+Click 🎤, talk, click ■: Whisper transcribes on your device and sends it. Every reply has a 🔊 Speak button; pick the voice in the chat's title bar. Auto-speak reads replies aloud as they finish.
 
 
 - **Models:** Qwen3-0.6B ([unsloth GGUF](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF), Apache-2.0) is hosted here in [`model/`](model/); the others stream straight from Hugging Face, because GitHub Pages sites are capped at about 1 GB

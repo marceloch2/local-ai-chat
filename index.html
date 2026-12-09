@@ -22,7 +22,8 @@
   .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .tag { border: var(--b); background: var(--paper); padding: 2px 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
   .term { flex: 1; border: var(--b); background: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 440px; }
-  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: var(--b); background: var(--ink); color: var(--paper); font-weight: 700; font-size: 12px; text-transform: uppercase; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; border-bottom: var(--b); background: var(--ink); color: var(--paper); font-weight: 700; font-size: 12px; text-transform: uppercase; }
+  .bar > * { white-space: nowrap; }
   .dot { width: 12px; height: 12px; border: 2px solid var(--paper); background: transparent; }
   .dot.on { background: var(--acid); }
   .bar .status { margin-left: auto; background: var(--hot); color: var(--ink); padding: 0 6px; }
@@ -69,6 +70,10 @@
   .bar button[hidden] { display: none; }
   #attach { background: var(--paper); padding: 12px 14px; }
   #attach[hidden], #thumb[hidden] { display: none; }
+  #mic { background: var(--paper); padding: 12px 14px; }
+  #mic.rec { background: var(--hot); animation: pulse 1s steps(1) infinite; }
+  @keyframes pulse { 50% { background: var(--paper); } }
+  #stt, #lang { font: 700 11px "JetBrains Mono", monospace; background: var(--paper); color: var(--ink); border: 2px solid var(--paper); padding: 1px 4px; }
   #thumb { height: 48px; border: var(--b); align-self: center; cursor: pointer; }
   .speak { font: 700 11px "JetBrains Mono", monospace; padding: 2px 8px; box-shadow: 2px 2px 0 var(--ink); border-width: 2px; background: var(--acid); margin-left: 8px; }
   .auto { display: flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -82,12 +87,12 @@
 <div class="wrap">
   <header>
     <h1>Local&nbsp;AI<br/>Chat_</h1>
-    <p>Small open models running entirely in your browser. No server. No API keys. Nothing you type or show leaves this tab.</p>
-    <div class="tags"><span class="tag">Chat</span><span class="tag">Vision</span><span class="tag">Voice</span><span class="tag">wllama</span><span class="tag">WebAssembly</span><span class="tag">WebGPU</span></div>
+    <p>Small open models running entirely in your browser. No server. No API keys. Nothing you type, say or show leaves this tab.</p>
+    <div class="tags"><span class="tag">Chat</span><span class="tag">Vision</span><span class="tag">Voice</span><span class="tag">Speech-to-text</span><span class="tag">wllama</span><span class="tag">WebAssembly</span><span class="tag">WebGPU</span></div>
   </header>
 
   <section class="term" aria-label="Chat">
-    <div class="bar"><span class="dot" id="led"></span><span id="modelName">pick a model // on-device</span><button id="switch" hidden>Switch model</button><span class="auto" id="autoWrap" hidden><select id="voice" aria-label="Voice"></select><label class="auto"><input type="checkbox" id="auto" /> Auto-speak</label></span><span class="status" id="status">idle</span></div>
+    <div class="bar"><span class="dot" id="led"></span><span id="modelName">pick a model // on-device</span><button id="switch" hidden>Switch model</button><span class="auto" id="autoWrap" hidden><select id="stt" aria-label="Speech recognition model"><option value="onnx-community/whisper-tiny">🎤 Whisper tiny · 41 MB</option><option value="onnx-community/whisper-base" selected>🎤 Whisper base · 77 MB</option></select><select id="lang" aria-label="Spoken language"><option value="english">EN</option><option value="dutch">NL</option><option value="portuguese">PT</option></select><select id="voice" aria-label="Voice"></select><label class="auto"><input type="checkbox" id="auto" /> Auto-speak</label></span><span class="status" id="status">idle</span></div>
     <div id="log" aria-live="polite">
       <div class="boot" id="boot">
         <p class="big">Boot a model</p>
@@ -100,6 +105,7 @@
     <form id="form" hidden>
       <button id="attach" type="button" title="Attach an image" aria-label="Attach an image" hidden>🖼</button>
       <input id="file" type="file" accept="image/*" hidden />
+      <button id="mic" type="button" title="Talk (click to start, click again to send)" aria-label="Talk">🎤</button>
       <img id="thumb" alt="Attached image (click to remove)" hidden />
       <textarea id="input" rows="1" aria-label="Message" placeholder="Ask anything. Enter sends, Shift+Enter = newline"></textarea>
       <button id="send" type="submit">Send</button>
@@ -202,7 +208,7 @@ async function load(m) {
     }
     $('boot').remove(); $('form').hidden = false; $('switch').hidden = false; $('autoWrap').hidden = false;
     for (const [k, v] of Object.entries(VOICES)) if (k !== 'omni' || m.voice) $('voice').add(new Option(v.label, k, false, k === (m.voice ? 'omni' : 'device'))); $('attach').hidden = !m.vision;
-    input.placeholder = m.vision ? 'Attach an image 🖼 and ask about it. Enter sends.' : 'Ask anything. Enter sends, Shift+Enter = newline';
+    input.placeholder = m.vision ? 'Attach an image 🖼 and ask about it, or talk 🎤. Enter sends.' : 'Ask anything, or click 🎤 and talk. Enter sends.';
     input.focus();
     status('ready · local', true);
     add('sys', `${m.name} loaded. Everything below runs on your device.`);
@@ -266,6 +272,51 @@ async function speak(text, btn) {
     btn.textContent = '■ Stop'; await a.play();
   } catch (e) { console.error(e); add('err', `Speech failed (${VOICES[engine].label}): ${e.message || e}`); done(); }
 }
+
+// Speech to text: record with MediaRecorder, transcribe locally with Whisper (Transformers.js, ONNX).
+// The spoken language comes from the EN/NL/PT menu (defaults to the browser language): Transformers.js would otherwise assume English.
+// The browser's SpeechRecognition is not used because Chrome sends that audio to Google.
+$('lang').value = { nl: 'dutch', pt: 'portuguese' }[navigator.language.slice(0, 2)] || 'english';
+const asr = {};
+let rec = null;
+async function transcribe(blob, onStatus) {
+  const id = $('stt').value;
+  asr[id] ??= import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2').then(({ pipeline }) =>
+    pipeline('automatic-speech-recognition', id, {
+      dtype: 'q8', device: 'wasm',
+      progress_callback: e => e.status === 'progress' && e.file?.endsWith('.onnx') && onStatus(`${Math.round(e.progress)}%`),
+    }));
+  asr[id].catch(() => { delete asr[id]; });
+  const run = await asr[id];
+  onStatus('…');
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const pcm = (await ctx.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+  ctx.close();
+  const { text } = await run(pcm, { chunk_length_s: 30, task: 'transcribe', language: $('lang').value });
+  return text.trim();
+}
+$('mic').onclick = async () => {
+  const mic = $('mic');
+  if (rec) { rec.stop(); return; }
+  if (busy) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { add('err', `Microphone blocked: ${e.message || e}`); return; }
+  const chunks = [];
+  rec = new MediaRecorder(stream);
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    rec = null; mic.classList.remove('rec'); mic.textContent = '…'; mic.disabled = true; status('transcribing…', true);
+    try {
+      const text = await transcribe(new Blob(chunks, { type: chunks[0]?.type }), t => mic.textContent = t);
+      if (text) { input.value = text; $('form').requestSubmit(); }
+      else add('sys', 'Heard nothing. Try again a bit closer to the mic.');
+    } catch (e) { console.error(e); add('err', `Speech-to-text failed: ${e.message || e}`); }
+    mic.textContent = '🎤'; mic.disabled = false; if (!busy) status('ready · local', true);
+  };
+  rec.start(); mic.classList.add('rec'); mic.textContent = '■'; status('listening… click ■ to send', true);
+};
 
 $('switch').onclick = () => location.reload(); // models stay cached, so switching is quick after the first load
 
