@@ -87,7 +87,7 @@
 <div class="wrap">
   <header>
     <h1>Local&nbsp;AI<br/>Chat_</h1>
-    <p>Small open models running entirely in your browser. No server. No API keys. Nothing you type, say or show leaves this tab.</p>
+    <p>Small open models running entirely in your browser. No server. No API keys. Nothing you type, say or show leaves this tab. Opt-in analytics only counts which features get used.</p>
     <div class="tags"><span class="tag">Chat</span><span class="tag">Vision</span><span class="tag">Voice</span><span class="tag">Speech-to-text</span><span class="tag">wllama</span><span class="tag">WebAssembly</span><span class="tag">WebGPU</span></div>
   </header>
 
@@ -369,5 +369,6 @@ $('form').onsubmit = async ev => {
 
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
 </script>
+<script type="module" src="analytics.js"></script>
 </body>
 </html>
