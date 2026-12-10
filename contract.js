@@ -32,10 +32,13 @@ export const SCHEMA = {
   },
 };
 SCHEMA.required = Object.keys(SCHEMA.properties);
+// The schema without some sections: output tokens are most of the time, so the browser skips the long lists.
+export const slim = (omit = []) => ({ ...SCHEMA, required: SCHEMA.required.filter(k => !omit.includes(k)),
+  properties: Object.fromEntries(Object.entries(SCHEMA.properties).filter(([k]) => !omit.includes(k))) });
 
 const SYSTEM = `You are a contract analyst for a software procurement company. Extract facts from the contract EXCERPT into JSON.
 Rules: use only what is written in the excerpt; copy amounts, dates, periods and names exactly; put the clause number (e.g. "11.2", "Order Form") in "clause";
-use [] or null when something is not in the excerpt; "risks" = clauses a buyer should negotiate or watch (auto-renewal, price increases, audits, low caps, one-sided terms).
+put price increases and indexation in "payment_terms"; use [] or null when something is not in the excerpt; "risks" = clauses a buyer should negotiate or watch (auto-renewal, price increases, audits, low caps, one-sided terms).
 Answer in the language of the contract.`;
 
 // Paragraph-greedy chunking that prefers to cut at a top-level clause heading ("11. TERM ...").
@@ -82,14 +85,15 @@ export const toTemplate = s => s.enum ? s.enum : s.type === 'array' ? [toTemplat
   : [].concat(s.type)[0] === 'boolean' ? 'boolean' : 'string';
 
 // One OpenAI-style request per chunk. Same body works for llama-server, Ollama /v1 and wllama.createChatCompletion().
-export function buildRequest(text, i, n, nuextract = false) {
+export function buildRequest(text, i, n, nuextract = false, schema = SCHEMA) {
+  const system = schema.properties.risks ? SYSTEM : SYSTEM.replace(/; "risks" = [^;]*\)\./, '.');
   const body = nuextract
     ? { messages: [{ role: 'user', content: text }],
-        chat_template_kwargs: { template: JSON.stringify(toTemplate(SCHEMA)), instructions: SYSTEM, enable_thinking: false } }
-    : { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `EXCERPT ${i + 1} of ${n}:\n\n${text}` }],
+        chat_template_kwargs: { template: JSON.stringify(toTemplate(schema)), instructions: system, enable_thinking: false } }
+    : { messages: [{ role: 'system', content: system }, { role: 'user', content: `EXCERPT ${i + 1} of ${n}:\n\n${text}` }],
         chat_template_kwargs: { enable_thinking: false } }; // Qwen3/3.5 hybrid thinking off; ignored elsewhere
   return { temperature: 0, max_tokens: 4096, ...body,
-    response_format: { type: 'json_schema', json_schema: { name: 'contract', schema: SCHEMA } } };
+    response_format: { type: 'json_schema', json_schema: { name: 'contract', schema } } };
 }
 
 export function parseResult(j) {
@@ -100,14 +104,15 @@ export function parseResult(j) {
 
 // Run every chunk through send(body) → OpenAI-style response. A chunk whose JSON got cut off at max_tokens
 // is split in half and retried (down to ~1k chars), so dense passages still come back whole.
-export async function extractAll(text, send, { chunkSize = 12000, nuextract = false, onChunk = () => {} } = {}) {
+export async function extractAll(text, send, { chunkSize = 12000, nuextract = false, omit = [], onChunk = () => {} } = {}) {
+  const schema = omit.length ? slim(omit) : SCHEMA;
   const parts = [], stats = [];
   const queue = chunk(text, chunkSize).map(c => ({ c, depth: 0 }));
   const n = queue.length;
   for (let i = 0; queue.length; i++) {
     const { c, depth } = queue.shift();
     const t = Date.now();
-    const r = parseResult(await send(buildRequest(c, Math.min(i, n - 1), n, nuextract)));
+    const r = parseResult(await send(buildRequest(c, Math.min(i, n - 1), n, nuextract, schema)));
     const s = { chunk: i + 1, depth, chars: c.length, ok: !!r.data, finish: r.finish, prompt_tokens: r.usage?.prompt_tokens, completion_tokens: r.usage?.completion_tokens,
       prompt_tps: Math.round(r.timings?.prompt_per_second || 0), gen_tps: Math.round(r.timings?.predicted_per_second || 0), seconds: (Date.now() - t) / 1000 };
     stats.push(s); onChunk(s, queue.length);

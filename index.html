@@ -414,7 +414,7 @@ async function extractContract() {
   const t0 = performance.now();
   out.textContent = 'Reading part 1…'; status('extracting…', true);
   try {
-    const { result, stats } = await extractAll(contract.text, body => wllama.createChatCompletion(body), { chunkSize: 6000, nuextract: !!model.nuextract,
+    const { result, stats } = await extractAll(contract.text, body => wllama.createChatCompletion(body), { chunkSize: 6000, nuextract: !!model.nuextract, omit: ['defined_terms', 'obligations', 'risks'], // ~60% of the output tokens; Analyse covers risks
       onChunk: (s, left) => { out.textContent = `Read part ${s.chunk} (${s.gen_tps} tok/s). ${left} to go…`; status(`extracting · ${left} left…`, true); },
     });
     const failed = stats.filter(s => !s.ok && !(s.finish === 'length' && s.chars > 1000)).length; // split-and-retried parts are not failures
