@@ -341,7 +341,7 @@ $('form').onsubmit = async ev => {
   ev.preventDefault();
   if (model.contract) { // after extraction, short text is a question about the contract; long text is a new contract
     const q = input.value.trim();
-    return contract?.result && q && q.length < 500 ? askContract(q) : extractContract();
+    return contract?.result && q && q.length < 500 ? askContract(/^(summary|summari[sz]e|samenvatting|vat .*samen)\W*$/i.test(q) ? SUMMARY : q) : extractContract();
   }
   const text = input.value.trim() || (image ? 'Describe this image.' : '');
   if (!text || busy) return;
@@ -429,10 +429,12 @@ async function extractContract() {
     dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = contract.name.replace(/\.\w+$/, '') + '.json'; a.click(); };
     const an = document.createElement('button'); an.className = 'speak'; an.type = 'button'; an.textContent = '🔎 Analyse';
     an.onclick = () => askContract(ANALYSE + (result.document?.language ? ` Answer in ${result.document.language}.` : ''));
-    m.append(dl, an); out.after(m);
+    const sm = document.createElement('button'); sm.className = 'speak'; sm.type = 'button'; sm.textContent = '📋 Summary';
+    sm.onclick = () => askContract(SUMMARY);
+    m.append(dl, sm, an); out.after(m);
     const { end, items } = contract.deadlines;
     if (end) add('bot', `📅 Ends ${end}` + items.map(i => `\n⏰ ${i.deadline} · ${i.party ? i.party + ' · ' : ''}${i.notice} notice: “${i.quote.slice(0, 160)}…”`).join('')).dataset.who = 'DEADLINES / COMPUTED IN CODE';
-    add('sys', 'Ask anything about this contract, or press 🔎 Analyse.');
+    add('sys', 'Ask anything about this contract, type "summary", or press 📋 Summary or 🔎 Analyse.');
   } catch (e) { console.error(e); out.remove(); add('err', `Extraction failed: ${e.message || e}`); }
   busy = false; sendBtn.disabled = false; status('ready · local', true);
 }
@@ -440,18 +442,28 @@ async function extractContract() {
 // Questions about an extracted contract: the extracted JSON (without the long lists) plus the contract passages
 // that share the most words with the question, so the prompt fits the 8k context.
 const ANALYSE = 'Analyse this contract for the buyer. Give: 1) key dates and deadlines, including the last day to cancel or give notice; 2) costs, payment terms and price increases; 3) the biggest risks; 4) what to negotiate. Quote clause numbers.';
+// Dutch and English keywords so the word-overlap retrieval pulls the clauses a summary needs.
+const SUMMARY = 'Summary: fill in this template from the contract, one line each, at most 20 words per line, "not stated" when missing. Do not list clause numbers.\nPartijen (parties):\nOnderwerp (what is delivered):\nIngangsdatum (start):\nEinddatum (end):\nVerlenging (renewal):\nOpzegging, uiterlijk (last day to give notice):\nTarieven, vergoeding, uurtarief (fees):\nIndexatie (price increases):\nBetalingstermijn, factuur (payment):\nAansprakelijkheid (liability cap):\nToepasselijk recht, rechtbank (law and court):';
+const SUMMARY_FIELDS = [/ondergetekenden|hierna te noemen|between|parties/gi, /onderwerp|voorwerp|scope|services/gi, /treedt in werking|ingangsdatum|effective date|commence/gi,
+  /eindigend|einddatum|looptijd|expir|term of/gi, /verleng|renew/gi, /opzeg|uiterlijk|notice/gi, /tarie|uurtarief|€|vergoeding|fee|price/gi, /indexa|prijsindex|CBS/gi,
+  /betalingstermijn|factuur|invoice|payment/gi, /aansprakelijkheid|liabilit/gi, /rechtbank|toepasselijk recht|governing law|court/gi];
 const dlText = () => { const { end, items } = contract.deadlines;
   return [`Contract end date: ${end || 'not found'}`, ...items.map(i => `${i.party || 'A party'} must give notice no later than ${i.deadline} (${i.notice} before ${end}): "${i.quote.slice(0, 200)}"`)].join('\n'); };
 async function askContract(q) {
   if (busy) return;
   busy = true; sendBtn.disabled = true; input.value = '';
   add('user', q);
-  const { defined_terms, obligations, ...facts } = contract.result;
+  const summary = q === SUMMARY;
+  const { defined_terms, obligations, ...facts } = summary ? {} : contract.result; // the summary reads the contract text itself: extracted facts can be noisy
   const words = new Set(q.toLowerCase().match(/\p{L}{4,}/gu) || []);
   const hits = p => (p.toLowerCase().match(/\p{L}{4,}/gu) || []).filter(w => words.has(w)).length;
   const budget = Math.max(4000, 14000 - JSON.stringify(facts).length); // ponytail: word-overlap retrieval, swap for embeddings if answers miss passages
   const passages = [];
-  for (const p of chunk(contract.text, 2000).sort((a, b) => hits(b) - hits(a))) {
+  if (summary) { // the two best passages per template line
+    const parts = contract.text.match(/[^]{1,600}(\n|$)/g) || []; // line-aligned windows of up to 600 characters
+    for (const re of SUMMARY_FIELDS) for (const p of parts.map(p => [p, (p.match(re) || []).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]))
+      if (!passages.includes(p) && passages.join('').length + p.length <= 12000) passages.push(p);
+  } else for (const p of chunk(contract.text, 2000).sort((a, b) => hits(b) - hits(a))) {
     if (passages.join('').length + p.length > budget) break;
     passages.push(p);
   }
